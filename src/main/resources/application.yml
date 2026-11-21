@@ -1,0 +1,118 @@
+server:
+  port: 8080
+  shutdown: graceful
+
+spring:
+  application:
+    name: linkly
+  threads:
+    virtual:
+      enabled: true
+
+  # Relational Datasource (PostgreSQL)
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/linkly}
+    username: ${SPRING_DATASOURCE_USERNAME:linkly_user}
+    password: ${SPRING_DATASOURCE_PASSWORD:linkly_password}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: 30
+      minimum-idle: 10
+      idle-timeout: 30000
+      connection-timeout: 5000
+      max-lifetime: 1800000
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        jdbc:
+          batch_size: 50
+        order_inserts: true
+        order_updates: true
+
+  # Flyway Migrations
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    locations: classpath:db/migration
+
+  # Redis Configuration
+  data:
+    redis:
+      host: ${SPRING_DATA_REDIS_HOST:localhost}
+      port: ${SPRING_DATA_REDIS_PORT:6379}
+      timeout: 2000ms
+      lettuce:
+        pool:
+          max-active: 250
+          max-idle: 100
+          min-idle: 20
+
+  # Apache Kafka Configuration
+  kafka:
+    bootstrap-servers: ${SPRING_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      acks: 1
+      properties:
+        linger.ms: 5
+        batch.size: 16384
+        buffer.memory: 33554432
+    consumer:
+      group-id: linkly-analytics-group
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      properties:
+        spring.json.trusted.packages: "com.linkly.*"
+
+# ClickHouse Configuration
+clickhouse:
+  url: ${CLICKHOUSE_URL:jdbc:ch://localhost:8123/linkly_analytics}
+  user: ${CLICKHOUSE_USER:default}
+  password: ${CLICKHOUSE_PASSWORD:}
+
+# Redisson Single Server Config
+redisson:
+  single-server-config:
+    address: redis://${SPRING_DATA_REDIS_HOST:localhost}:${SPRING_DATA_REDIS_PORT:6379}
+    connection-pool-size: 64
+    connection-minimum-idle-size: 10
+    timeout: 3000
+
+# Linkly Application Domain Settings
+linkly:
+  domain: ${LINKLY_DOMAIN:https://link.ly}
+  id-lease-chunk-size: 1000000
+  rate-limit:
+    link-creation:
+      limit: 20
+      window-seconds: 60
+    redirect:
+      limit: 1000
+      window-seconds: 60
+    analytics:
+      limit: 60
+      window-seconds: 60
+    penalty-404:
+      threshold: 30
+      window-seconds: 60
+      ban-seconds: 900
+
+# Management & Observability
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, info, prometheus, metrics
+  endpoint:
+    health:
+      show-details: always
+  metrics:
+    tags:
+      application: ${spring.application.name}

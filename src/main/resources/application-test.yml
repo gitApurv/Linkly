@@ -1,0 +1,44 @@
+spring:
+  threads:
+    virtual:
+      enabled: true
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+
+  flyway:
+    enabled: true
+    baseline-on-migrate: true
+    locations: classpath:db/migration
+
+  kafka:
+    consumer:
+      auto-offset-reset: earliest
+
+clickhouse:
+  url: jdbc:ch://localhost:8123/linkly_analytics
+  user: default
+  password: ""
+
+linkly:
+  domain: https://link.ly
+  id-lease-chunk-size: 1000
+  rate-limit:
+    link-creation:
+      limit: 20
+      window-seconds: 60
+    redirect:
+      limit: 1000
+      window-seconds: 60
+    analytics:
+      limit: 60
+      window-seconds: 60
+    penalty-404:
+      threshold: 30
+      window-seconds: 60
+      ban-seconds: 900
