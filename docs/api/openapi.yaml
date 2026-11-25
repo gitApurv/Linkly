@@ -1,0 +1,274 @@
+openapi: 3.1.0
+info:
+  title: Linkly URL Shortener & Real-Time Analytics API
+  version: 1.0.0
+  description: >
+    Production REST API specification for Linkly, an enterprise-grade URL shortener 
+    and analytics engine built with Java 25 (Virtual Threads), Redis 7.2, Apache Kafka, 
+    and ClickHouse OLAP.
+servers:
+  - url: http://localhost:8080
+    description: Local development instance
+  - url: https://link.ly
+    description: Production gateway
+
+paths:
+  /api/v1/links:
+    post:
+      summary: Create a short URL
+      description: Generates a 7-character collision-free Base62 short URL or registers an explicit custom alias.
+      operationId: createShortLink
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateLinkRequest'
+            example:
+              originalUrl: "https://www.example.com/campaign/summer-sale?utm_source=twitter"
+              customAlias: "summer-sale"
+              expiresAt: "2026-12-31T23:59:59Z"
+              maxClicks: 1000
+      responses:
+        '201':
+          description: Short URL successfully created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreateLinkResponse'
+              example:
+                shortCode: "summer-sale"
+                shortUrl: "https://link.ly/summer-sale"
+                originalUrl: "https://www.example.com/campaign/summer-sale?utm_source=twitter"
+                expiresAt: "2026-12-31T23:59:59Z"
+                maxClicks: 1000
+                createdAt: "2026-11-17T15:00:00Z"
+        '400':
+          description: Invalid request payload, malformed URL, or SSRF security check failed
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '409':
+          description: Custom alias is already reserved
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '429':
+          description: Client IP rate limit exceeded on creation tier (20 reqs / 60s)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+
+  /{shortCode}:
+    get:
+      summary: Redirect to destination URL
+      description: >
+        Fast non-blocking redirect. Emits asynchronous click telemetry to Kafka (<1 ms) 
+        and returns HTTP 307 with non-cacheable headers.
+      operationId: redirectLink
+      parameters:
+        - name: shortCode
+          in: path
+          required: true
+          description: 7-character short code or custom alias
+          schema:
+            type: string
+          example: "summer-sale"
+      responses:
+        '307':
+          description: Temporary redirect to destination URL
+          headers:
+            Location:
+              schema:
+                type: string
+              description: Target URL destination
+            Cache-Control:
+              schema:
+                type: string
+              example: "private, max-age=0, no-cache, no-store, must-revalidate"
+        '404':
+          description: Short code not found (intercepted by Redisson Bloom Filter or cache-miss)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '410':
+          description: Link is expired or maxClicks quota has been reached
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '429':
+          description: Client IP rate limit exceeded on redirect tier (1,000 reqs / 60s)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+
+  /api/v1/links/{shortCode}/analytics:
+    get:
+      summary: Retrieve real-time link analytics
+      description: >
+        Executes sub-15ms SIMD-vectorized OLAP aggregation in ClickHouse over millions of click events.
+      operationId: getLinkAnalytics
+      parameters:
+        - name: shortCode
+          in: path
+          required: true
+          schema:
+            type: string
+          example: "summer-sale"
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+          example: "2026-11-01T00:00:00Z"
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date-time
+          example: "2026-11-17T23:59:59Z"
+      responses:
+        '200':
+          description: Aggregated analytics metrics
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnalyticsResponse'
+              example:
+                shortCode: "summer-sale"
+                totalClicks: 14205
+                uniqueVisitors: 9850
+                countries:
+                  US: 8100
+                  IN: 3200
+                  DE: 1500
+                devices:
+                  MOBILE: 10500
+                  DESKTOP: 3705
+                topReferrers:
+                  "https://t.co/": 9200
+                  "Direct": 3100
+                  "https://linkedin.com/": 1905
+        '404':
+          description: Short code not found
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+        '429':
+          description: Client IP rate limit exceeded on analytics tier (60 reqs / 60s)
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetail'
+
+components:
+  schemas:
+    CreateLinkRequest:
+      type: object
+      required:
+        - originalUrl
+      properties:
+        originalUrl:
+          type: string
+          format: uri
+          description: Absolute HTTP/HTTPS URL destination
+        customAlias:
+          type: string
+          minLength: 3
+          maxLength: 30
+          pattern: "^[a-zA-Z0-9_-]+$"
+          description: Optional custom vanity slug
+        expiresAt:
+          type: string
+          format: date-time
+          description: Optional ISO-8601 UTC timestamp after which link expires
+        maxClicks:
+          type: integer
+          minimum: 1
+          description: Optional atomic click cap quota
+
+    CreateLinkResponse:
+      type: object
+      required:
+        - shortCode
+        - shortUrl
+        - originalUrl
+        - createdAt
+      properties:
+        shortCode:
+          type: string
+        shortUrl:
+          type: string
+          format: uri
+        originalUrl:
+          type: string
+          format: uri
+        expiresAt:
+          type: string
+          format: date-time
+          nullable: true
+        maxClicks:
+          type: integer
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+
+    AnalyticsResponse:
+      type: object
+      required:
+        - shortCode
+        - totalClicks
+        - uniqueVisitors
+        - countries
+        - devices
+        - topReferrers
+      properties:
+        shortCode:
+          type: string
+        totalClicks:
+          type: integer
+        uniqueVisitors:
+          type: integer
+        countries:
+          type: object
+          additionalProperties:
+            type: integer
+        devices:
+          type: object
+          additionalProperties:
+            type: integer
+        topReferrers:
+          type: object
+          additionalProperties:
+            type: integer
+
+    ProblemDetail:
+      type: object
+      required:
+        - type
+        - title
+        - status
+        - detail
+      properties:
+        type:
+          type: string
+          format: uri
+        title:
+          type: string
+        status:
+          type: integer
+        detail:
+          type: string
+        instance:
+          type: string
+          format: uri

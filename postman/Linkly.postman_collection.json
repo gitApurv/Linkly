@@ -1,0 +1,94 @@
+{
+  "info": {
+    "name": "Linkly API",
+    "_postman_id": "7b8f9a21-98a7-4c5e-88d4-5f21e649d211",
+    "description": "Postman Collection for Linkly URL Shortener and Analytics Engine",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1. Create Short Link (Auto Base62)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"originalUrl\": \"https://github.com/linkly/distributed-url-shortener?utm_source=postman\"\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/links",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "links"]
+        }
+      }
+    },
+    {
+      "name": "2. Create Custom Alias Link",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"originalUrl\": \"https://www.example.com/summer-sale\",\n  \"customAlias\": \"summer-sale\",\n  \"expiresAt\": \"2026-12-31T23:59:59Z\",\n  \"maxClicks\": 1000\n}"
+        },
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/links",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "links"]
+        }
+      }
+    },
+    {
+      "name": "3. Redirect Short Link (307)",
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "User-Agent", "value": "PostmanRuntime/7.39.0" },
+          { "key": "Referer", "value": "https://twitter.com/campaign" }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/summer-sale",
+          "host": ["{{baseUrl}}"],
+          "path": ["summer-sale"]
+        }
+      }
+    },
+    {
+      "name": "4. Get Real-Time Analytics (ClickHouse OLAP)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{baseUrl}}/api/v1/links/summer-sale/analytics",
+          "host": ["{{baseUrl}}"],
+          "path": ["api", "v1", "links", "summer-sale", "analytics"]
+        }
+      }
+    },
+    {
+      "name": "5. Test Rate Limiter (Burst)",
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "X-Forwarded-For", "value": "198.51.100.99" }
+        ],
+        "url": {
+          "raw": "{{baseUrl}}/summer-sale",
+          "host": ["{{baseUrl}}"],
+          "path": ["summer-sale"]
+        }
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080",
+      "type": "string"
+    }
+  ]
+}
