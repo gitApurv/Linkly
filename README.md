@@ -10,7 +10,6 @@
 [![Redis](https://img.shields.io/badge/Redis-7.2-red.svg)](https://redis.io/)
 [![Apache Kafka](https://img.shields.io/badge/Apache%20Kafka-KRaft-black.svg)](https://kafka.apache.org/)
 [![ClickHouse](https://img.shields.io/badge/ClickHouse-24.3%20OLAP-yellow.svg)](https://clickhouse.com/)
-[![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 ---
 
